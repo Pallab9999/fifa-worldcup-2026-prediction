@@ -1,0 +1,11 @@
+# Core runtime dependencies for the WC 2026 prediction model.
+# Pin versions in your own environment with `pip freeze` once installed.
+numpy
+pandas
+scikit-learn
+xgboost
+joblib
+matplotlib
+
+# Testing (optional, for `pytest`)
+pytest

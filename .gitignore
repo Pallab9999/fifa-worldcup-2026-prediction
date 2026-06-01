@@ -1,0 +1,63 @@
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# ---------------------------------------------------------------------------
+# Virtual environments
+# ---------------------------------------------------------------------------
+.venv/
+venv/
+env/
+ENV/
+.python-version
+
+# ---------------------------------------------------------------------------
+# Generated model artifacts & pipeline outputs
+# (reproducible via `python run_all.py` — see README)
+# ---------------------------------------------------------------------------
+outputs/
+*.joblib
+*.pkl
+*.h5
+*.pt
+*.pth
+
+# ---------------------------------------------------------------------------
+# Datasets (download separately — see README "Data sources").
+# Third-party data is not redistributed in this repository.
+# ---------------------------------------------------------------------------
+*.zip
+extracted/**/*.csv
+data/**/*.csv
+# keep dataset documentation/provenance
+!extracted/**/README.md
+!data/**/README.md
+
+# Raw scrape artifacts
+*.html
+*_files/
+
+# ---------------------------------------------------------------------------
+# IDE / editor / OS
+# ---------------------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# ---------------------------------------------------------------------------
+# Secrets / environment
+# ---------------------------------------------------------------------------
+.env
+.env.*
+*.key
+secrets.*
