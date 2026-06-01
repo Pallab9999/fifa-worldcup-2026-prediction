@@ -459,15 +459,26 @@ function renderModes() {
   ).join("");
 }
 
+function samePicks(p, base) {
+  const bk = Object.keys(base);
+  if (Object.keys(p).length !== bk.length) return false;
+  return bk.every(k => p[k] === base[k]);
+}
 function renderKpis(champion) {
   const champCode = champion ? byName[champion].code : "TBD";
+  const isModelView = state.mode === "ml" && samePicks(state.picks, MODEL_PICKS_BASE);
   const odds = MODEL_TITLE_ODDS.find(o => o[0] === champion);
+  // Only show the model's title odds when the unmodified model bracket is shown;
+  // once you edit or simulate the bracket, the static odds no longer apply.
+  const label = isModelView
+    ? `Model champion${odds ? ` · ${odds[1]}% title odds` : ""}`
+    : "Your bracket champion";
   document.getElementById("kpis").innerHTML = `
     <div class="kpi"><div class="v">48</div><div class="l">Teams</div></div>
     <div class="kpi"><div class="v">12</div><div class="l">Groups A–L</div></div>
     <div class="kpi"><div class="v">60k</div><div class="l">Model simulations</div></div>
     <div class="kpi green"><div class="v">32</div><div class="l">Knockout qualifiers</div></div>
-    <div class="kpi gold"><div class="v">${champCode}</div><div class="l">Projected champion${odds?` · ${odds[1]}%`:""}</div></div>`;
+    <div class="kpi gold"><div class="v">${champCode}</div><div class="l">${label}</div></div>`;
 }
 
 function renderControls() {
@@ -486,7 +497,8 @@ function matchHtml(m, mode, picks, path) {
   const ref = MODEL_MATCH_TEAMS[m.id];
   const mp = MODEL_PROBS[m.id];
   const isModel = ref && ref.a === m.a && ref.b === m.b;
-  const pa = (mp && isModel) ? mp.a/100 : winProb(m.a, m.b, mode);
+  const useModel = mode === "ml" && mp && isModel;
+  const pa = useModel ? mp.a/100 : winProb(m.a, m.b, mode);
   const showPct = mode !== "manual";
   const hl = winner && path.includes(winner);
   const head = /^(W|RU)\d/.test(m.slotA)
