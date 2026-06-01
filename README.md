@@ -7,6 +7,8 @@ plus a squad-quality adjustment layer derived from the actual 2026 call-ups.
 The model produces calibrated match probabilities, expected group tables, a
 single most-likely knockout bracket, and Monte-Carlo title odds.
 
+**Live interactive bracket:** https://pallab9999.github.io/fifa-worldcup-2026-prediction/
+
 ## Project purpose
 
 The 2026 World Cup is the first with **48 teams, 12 groups, and a top-2 +
@@ -40,6 +42,10 @@ The 2026 World Cup is the first with **48 teams, 12 groups, and a top-2 +
 │   ├── export_bracket.py    # export full bracket + odds to JSON (for the visualizer)
 │   ├── compare_squads.py    # utility: title odds with vs. without the squad layer
 │   └── run_all.py           # one-command pipeline
+├── docs/                    # standalone web visualizer (GitHub Pages site)
+│   └── index.html           # self-contained interactive bracket (no build step)
+├── visualizer/              # Cursor Canvas source of the visualizer
+│   └── wc2026-bracket.canvas.tsx
 ├── extracted/               # input datasets (git-ignored — see "Data sources")
 ├── outputs/                 # generated models, features, results (git-ignored)
 ├── tests/                   # lightweight invariant tests

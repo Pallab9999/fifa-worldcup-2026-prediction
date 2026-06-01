@@ -3,6 +3,13 @@
 An interactive FIFA World Cup 2026 tournament-bracket visualizer that renders the
 predictions produced by the model in [`../wc2026_model`](../wc2026_model).
 
+> **Want to just look at it?** A standalone, browser-ready version of this
+> visualizer lives in [`../docs/index.html`](../docs/index.html) and is published
+> via GitHub Pages at
+> **https://pallab9999.github.io/fifa-worldcup-2026-prediction/**. That version
+> needs no Cursor and no build step — it's a single self-contained HTML file.
+> This folder keeps the original Cursor Canvas source.
+
 ## What it shows
 
 - **Group stage** — all 12 groups (A–L) with expected points, expected goal
