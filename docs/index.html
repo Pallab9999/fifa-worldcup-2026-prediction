@@ -351,7 +351,7 @@ const BRACKET_HALVES = {
 
 /* ----------------------------- Derived helpers ----------------------------- */
 const byName = Object.fromEntries(TEAMS.map(t => [t.name, t]));
-const flagUrl = (code) => `https://flagcdn.com/44x33/${code}.png`;
+const flagUrl = (code) => `https://flagcdn.com/w80/${code}.png`;
 const valueLabel = (n) => n >= 1000 ? `€${(n/1000).toFixed(1)}B` : `€${n}M`;
 const seeded = (text) => { let h = 2166136261; for (let i=0;i<text.length;i++){ h = Math.imul(h ^ text.charCodeAt(i), 16777619);} return ((h>>>0)%10000)/10000; };
 
