@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FIFA World Cup 2026 — Bracket Visualizer</title>
+<meta name="description" content="Interactive FIFA World Cup 2026 tournament bracket and champion predictions from a machine-learning model (Elo + XGBoost + Poisson + Monte Carlo)." />
+<style>
+  :root {
+    --bg: #0a0e14;
+    --bg2: #0f1722;
+    --panel: #131c2a;
+    --panel2: #18222f;
+    --elev: #1c2836;
+    --stroke: #25323f;
+    --stroke2: #314252;
+    --text: #e8eef5;
+    --muted: #9fb0c0;
+    --muted2: #6f8294;
+    --accent: #00b865;
+    --accent-d: #0a8f52;
+    --gold: #e7c14b;
+    --red: #ef4444;
+    --amber: #f59e0b;
+    --blue: #3b9dff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background:
+      radial-gradient(1200px 600px at 80% -10%, rgba(0,184,101,0.10), transparent 60%),
+      radial-gradient(1000px 500px at 0% 0%, rgba(59,157,255,0.08), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 28px 20px 80px; }
+  a { color: var(--accent); }
+
+  header.hero { display: flex; flex-wrap: wrap; gap: 18px; justify-content: space-between; align-items: flex-start; }
+  .title-badge { display: inline-flex; align-items: center; gap: 10px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); font-weight: 700; }
+  .title-badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 12px var(--gold); }
+  h1 { font-size: clamp(24px, 3.4vw, 40px); margin: 8px 0 6px; line-height: 1.1; letter-spacing: -0.02em; }
+  .subtitle { color: var(--muted); max-width: 720px; font-size: 15px; }
+  .links { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .ghbtn { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--stroke2); border-radius: 10px; color: var(--text); text-decoration: none; font-size: 13px; font-weight: 600; background: var(--panel); transition: .15s; }
+  .ghbtn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .modes { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pill { cursor: pointer; user-select: none; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--stroke2); background: var(--panel); color: var(--muted); font-size: 13px; font-weight: 600; transition: .15s; }
+  .pill:hover { border-color: var(--accent); }
+  .pill.active { background: var(--accent); border-color: var(--accent); color: #042713; }
+  .pill.info.active { background: var(--blue); border-color: var(--blue); color: #04223f; }
+
+  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 26px 0; }
+  .kpi { background: linear-gradient(180deg, var(--panel), var(--bg2)); border: 1px solid var(--stroke); border-radius: 14px; padding: 16px; }
+  .kpi .v { font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
+  .kpi .l { color: var(--muted); font-size: 12px; margin-top: 4px; text-transform: uppercase; letter-spacing: .06em; }
+  .kpi.green .v { color: var(--accent); }
+  .kpi.gold .v { color: var(--gold); }
+
+  section { margin-top: 38px; }
+  h2 { font-size: 20px; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; }
+  h2::before { content: ""; width: 4px; height: 18px; border-radius: 3px; background: var(--accent); display: inline-block; }
+  .note { color: var(--muted); font-size: 13px; margin: 4px 0 16px; max-width: 880px; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--stroke); border-radius: 14px; padding: 14px; }
+  .btn { cursor: pointer; padding: 9px 16px; border-radius: 10px; border: 1px solid var(--stroke2); background: var(--elev); color: var(--text); font-size: 13px; font-weight: 600; transition: .15s; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #042713; }
+  .btn.primary:hover { background: var(--accent-d); }
+  .btn.ghost { background: transparent; color: var(--muted); }
+  .btn.active-mc { border-color: var(--blue); color: var(--blue); }
+  .spacer { flex: 1 1 120px; }
+  .ctrl-note { color: var(--muted2); font-size: 12px; max-width: 420px; }
+
+  /* Bracket */
+  .bracket-scroll { overflow-x: auto; border: 1px solid var(--stroke); border-radius: 16px; background: linear-gradient(180deg, var(--bg2), var(--bg)); padding: 18px; }
+  .bracket { display: grid; grid-template-columns: repeat(9, minmax(176px, 1fr)); gap: 14px; align-items: center; min-width: 1640px; }
+  .col-title { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; margin-bottom: 8px; text-align: center; }
+  .col { display: flex; flex-direction: column; justify-content: space-around; gap: 10px; height: 100%; }
+  .center-col { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+
+  .match { border: 1px solid var(--stroke); border-radius: 12px; background: var(--panel); padding: 8px; }
+  .match.hl { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 6px 20px rgba(0,184,101,.12); }
+  .match .mhead { display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; color: var(--muted2); margin-bottom: 6px; }
+  .code-badge { background: rgba(0,184,101,.16); color: var(--accent); border: 1px solid rgba(0,184,101,.4); border-radius: 6px; padding: 1px 6px; font-weight: 700; font-size: 10px; }
+  .team-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; padding: 7px 8px; border: 1px solid var(--stroke); border-radius: 8px; background: var(--elev); color: var(--text); cursor: pointer; transition: .12s; font-size: 13px; margin-bottom: 6px; text-align: left; }
+  .team-row:last-child { margin-bottom: 0; }
+  .team-row:hover:not(:disabled) { border-color: var(--stroke2); }
+  .team-row.win { border-color: var(--accent); background: rgba(0,184,101,.12); }
+  .team-row:disabled { cursor: default; opacity: .85; }
+  .team-row .tl { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .team-row .tl span.nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .team-row .pct { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; flex-shrink: 0; }
+  .flag { width: 22px; height: 16px; border-radius: 2px; object-fit: cover; flex-shrink: 0; background: #223; }
+  .mmeta { font-size: 10.5px; color: var(--muted2); margin-top: 6px; }
+  .champ-box { width: 100%; border: 1px solid var(--gold); background: linear-gradient(180deg, rgba(231,193,75,.14), rgba(231,193,75,.04)); border-radius: 12px; padding: 12px; text-align: center; }
+  .champ-box .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--gold); }
+  .champ-box .nm { font-size: 18px; font-weight: 800; margin-top: 4px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+
+  /* Grids */
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .two-col { display: grid; grid-template-columns: 1.3fr 0.7fr; gap: 18px; align-items: start; }
+
+  .card { background: var(--panel); border: 1px solid var(--stroke); border-radius: 14px; overflow: hidden; }
+  .card .ch { padding: 12px 14px; border-bottom: 1px solid var(--stroke); display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px; }
+  .card .cb { padding: 12px 14px; }
+  .tag { font-size: 11px; padding: 2px 9px; border-radius: 999px; font-weight: 700; }
+  .tag.adv { background: rgba(59,157,255,.16); color: var(--blue); border: 1px solid rgba(59,157,255,.4); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--stroke); }
+  th { color: var(--muted2); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.qual td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  tr.third td:first-child { box-shadow: inset 3px 0 0 var(--blue); }
+  .status { font-size: 11px; font-weight: 600; }
+  .status.q { color: var(--accent); }
+  .status.t { color: var(--blue); }
+  .status.e { color: var(--muted2); }
+  .tcell { display: flex; align-items: center; gap: 7px; }
+
+  /* Monte Carlo bars */
+  .bars { display: flex; flex-direction: column; gap: 8px; }
+  .bar-row { display: grid; grid-template-columns: 92px 1fr 52px; gap: 10px; align-items: center; font-size: 13px; }
+  .bar-row .nmcell { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .bar-track { background: var(--elev); border-radius: 6px; height: 18px; overflow: hidden; border: 1px solid var(--stroke); }
+  .bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent-d), var(--accent)); border-radius: 6px; }
+  .bar-row .val { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  pre { margin: 0; white-space: pre-wrap; color: var(--muted); background: var(--bg2); border: 1px solid var(--stroke); border-radius: 10px; padding: 12px; font-size: 12px; }
+
+  .team-card { background: var(--panel); border: 1px solid var(--stroke); border-radius: 12px; padding: 12px; }
+  .team-card .tname { display: flex; justify-content: space-between; align-items: center; font-weight: 700; gap: 8px; }
+  .team-card .meta { color: var(--muted); font-size: 12px; margin-top: 5px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: rgba(0,184,101,.14); color: var(--accent); border: 1px solid rgba(0,184,101,.35); }
+
+  footer { margin-top: 50px; border-top: 1px solid var(--stroke); padding-top: 18px; color: var(--muted2); font-size: 12px; }
+
+  @media (max-width: 900px) {
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .grid-3, .grid-4 { grid-template-columns: repeat(2, 1fr); }
+    .two-col { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    .kpis { grid-template-columns: 1fr 1fr; }
+    .grid-3, .grid-4 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div>
+      <div class="title-badge"><span class="dot"></span> FIFA World Cup 2026™ · Model Projection</div>
+      <h1>Tournament Bracket Visualizer</h1>
+      <p class="subtitle">Interactive 48-team bracket with model-computed group standings, top-two plus eight-best-third qualification, knockout propagation, prediction modes, one-click simulation, and Monte-Carlo champion odds. Figures are produced by the machine-learning pipeline (Elo features + XGBoost + Poisson goals + 60k-run Monte Carlo).</p>
+      <div class="links">
+        <a class="ghbtn" id="repoLink" href="https://github.com/Pallab9999/fifa-worldcup-2026-prediction" target="_blank" rel="noopener">View source on GitHub</a>
+      </div>
+    </div>
+    <div class="modes" id="modes"></div>
+  </header>
+
+  <div class="kpis" id="kpis"></div>
+
+  <section>
+    <h2>Tournament Controls</h2>
+    <div class="controls" id="controls"></div>
+  </section>
+
+  <section>
+    <h2>Knockout Spider Bracket</h2>
+    <p class="note">Click any team to make it the winner of its match — downstream matchups recalculate automatically. The default <b>Mode C</b> bracket is seeded from the model: Spain and France share the same semifinal path, and Spain beats Argentina in the projected final.</p>
+    <div class="bracket-scroll"><div class="bracket" id="bracket"></div></div>
+  </section>
+
+  <section class="two-col">
+    <div>
+      <h2>Monte-Carlo Champion Probability</h2>
+      <p class="note">Champion probability by team (%), from the embedded model output over <span id="mcCount">1,000</span> simulated tournaments.</p>
+      <div class="bars" id="bars"></div>
+    </div>
+    <div class="card">
+      <div class="ch">Prediction API Contract</div>
+      <div class="cb">
+        <p class="note" style="margin-top:0">Mode C mirrors the model's output. In a production app the same shape is served by an endpoint:</p>
+        <pre>POST /predict
+Input:  { "teamA": "Argentina", "teamB": "France" }
+Output: { "winner": "Argentina", "probability": 0.62 }</pre>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Group Stage</h2>
+    <p class="note">Expected points (xPts) and expected goal difference (xGD) from the Poisson/Elo model decide the top two per group; the eight best third-placed teams also advance.</p>
+    <div class="grid-3" id="groups"></div>
+  </section>
+
+  <section>
+    <h2>Top Teams</h2>
+    <div class="grid-4" id="teamcards"></div>
+  </section>
+
+  <footer>
+    <p>This is a model projection for demonstration, not an official prediction. Built from the <a href="https://github.com/Pallab9999/fifa-worldcup-2026-prediction" target="_blank" rel="noopener">fifa-worldcup-2026-prediction</a> pipeline. Flag images via <a href="https://flagcdn.com" target="_blank" rel="noopener">flagcdn.com</a>.</p>
+  </footer>
+</div>
+
+<script>
+/* ----------------------------- Data (from model outputs) ----------------------------- */
+const TEAMS = [
+  { name: "Mexico", group: "A", flag: "mx", code: "MEX", fifa: 14, elo: 1847, value: 243 },
+  { name: "South Korea", group: "A", flag: "kr", code: "KOR", fifa: 23, elo: 1781, value: 188 },
+  { name: "Czech Republic", group: "A", flag: "cz", code: "CZE", fifa: 39, elo: 1718, value: 176 },
+  { name: "South Africa", group: "A", flag: "za", code: "RSA", fifa: 57, elo: 1636, value: 83 },
+  { name: "Switzerland", group: "B", flag: "ch", code: "SUI", fifa: 19, elo: 1810, value: 298 },
+  { name: "Canada", group: "B", flag: "ca", code: "CAN", fifa: 31, elo: 1736, value: 231 },
+  { name: "Bosnia and Herzegovina", group: "B", flag: "ba", code: "BIH", fifa: 74, elo: 1591, value: 119 },
+  { name: "Qatar", group: "B", flag: "qa", code: "QAT", fifa: 46, elo: 1622, value: 57 },
+  { name: "Brazil", group: "C", flag: "br", code: "BRA", fifa: 5, elo: 2078, value: 1110 },
+  { name: "Morocco", group: "C", flag: "ma", code: "MAR", fifa: 12, elo: 1864, value: 421 },
+  { name: "Scotland", group: "C", flag: "gb-sct", code: "SCO", fifa: 42, elo: 1705, value: 226 },
+  { name: "Haiti", group: "C", flag: "ht", code: "HAI", fifa: 86, elo: 1514, value: 32 },
+  { name: "United States", group: "D", flag: "us", code: "USA", fifa: 16, elo: 1828, value: 336 },
+  { name: "Turkey", group: "D", flag: "tr", code: "TUR", fifa: 27, elo: 1769, value: 515 },
+  { name: "Paraguay", group: "D", flag: "py", code: "PAR", fifa: 48, elo: 1688, value: 148 },
+  { name: "Australia", group: "D", flag: "au", code: "AUS", fifa: 24, elo: 1744, value: 69 },
+  { name: "Germany", group: "E", flag: "de", code: "GER", fifa: 10, elo: 1962, value: 936 },
+  { name: "Ecuador", group: "E", flag: "ec", code: "ECU", fifa: 25, elo: 1784, value: 312 },
+  { name: "Ivory Coast", group: "E", flag: "ci", code: "CIV", fifa: 41, elo: 1712, value: 284 },
+  { name: "Curacao", group: "E", flag: "cw", code: "CUW", fifa: 90, elo: 1497, value: 24 },
+  { name: "Netherlands", group: "F", flag: "nl", code: "NED", fifa: 7, elo: 2007, value: 902 },
+  { name: "Japan", group: "F", flag: "jp", code: "JPN", fifa: 18, elo: 1815, value: 292 },
+  { name: "Sweden", group: "F", flag: "se", code: "SWE", fifa: 33, elo: 1733, value: 286 },
+  { name: "Tunisia", group: "F", flag: "tn", code: "TUN", fifa: 49, elo: 1661, value: 67 },
+  { name: "Belgium", group: "G", flag: "be", code: "BEL", fifa: 8, elo: 1938, value: 564 },
+  { name: "Iran", group: "G", flag: "ir", code: "IRN", fifa: 20, elo: 1797, value: 61 },
+  { name: "Egypt", group: "G", flag: "eg", code: "EGY", fifa: 36, elo: 1717, value: 159 },
+  { name: "New Zealand", group: "G", flag: "nz", code: "NZL", fifa: 103, elo: 1450, value: 25 },
+  { name: "Spain", group: "H", flag: "es", code: "ESP", fifa: 2, elo: 2108, value: 1180 },
+  { name: "Uruguay", group: "H", flag: "uy", code: "URU", fifa: 11, elo: 1901, value: 449 },
+  { name: "Saudi Arabia", group: "H", flag: "sa", code: "KSA", fifa: 58, elo: 1604, value: 42 },
+  { name: "Cape Verde", group: "H", flag: "cv", code: "CPV", fifa: 72, elo: 1577, value: 49 },
+  { name: "France", group: "I", flag: "fr", code: "FRA", fifa: 3, elo: 2097, value: 1240 },
+  { name: "Norway", group: "I", flag: "no", code: "NOR", fifa: 44, elo: 1746, value: 479 },
+  { name: "Senegal", group: "I", flag: "sn", code: "SEN", fifa: 17, elo: 1788, value: 231 },
+  { name: "Iraq", group: "I", flag: "iq", code: "IRQ", fifa: 59, elo: 1607, value: 36 },
+  { name: "Argentina", group: "J", flag: "ar", code: "ARG", fifa: 1, elo: 2148, value: 885 },
+  { name: "Austria", group: "J", flag: "at", code: "AUT", fifa: 22, elo: 1801, value: 343 },
+  { name: "Algeria", group: "J", flag: "dz", code: "ALG", fifa: 37, elo: 1706, value: 202 },
+  { name: "Jordan", group: "J", flag: "jo", code: "JOR", fifa: 64, elo: 1572, value: 31 },
+  { name: "Portugal", group: "K", flag: "pt", code: "POR", fifa: 6, elo: 2023, value: 1050 },
+  { name: "Colombia", group: "K", flag: "co", code: "COL", fifa: 13, elo: 1887, value: 308 },
+  { name: "Uzbekistan", group: "K", flag: "uz", code: "UZB", fifa: 52, elo: 1646, value: 54 },
+  { name: "DR Congo", group: "K", flag: "cd", code: "COD", fifa: 60, elo: 1602, value: 91 },
+  { name: "England", group: "L", flag: "gb-eng", code: "ENG", fifa: 4, elo: 2056, value: 1430 },
+  { name: "Croatia", group: "L", flag: "hr", code: "CRO", fifa: 9, elo: 1908, value: 331 },
+  { name: "Panama", group: "L", flag: "pa", code: "PAN", fifa: 45, elo: 1663, value: 31 },
+  { name: "Ghana", group: "L", flag: "gh", code: "GHA", fifa: 61, elo: 1601, value: 179 },
+];
+
+const GROUPS = "ABCDEFGHIJKL".split("");
+const ROUND_LABELS = { R32: "Round of 32", R16: "Round of 16", QF: "Quarterfinals", SF: "Semifinals", THIRD: "Third Place", FINAL: "Final" };
+
+const MODEL_GROUPS = {
+  A: [["Mexico",6.3,3.4],["South Korea",4.6,0.8],["Czech Republic",3.8,-0.41],["South Africa",1.9,-3.78]],
+  B: [["Switzerland",6.4,3.8],["Canada",6.1,3.35],["Bosnia and Herzegovina",2.7,-2.58],["Qatar",1.7,-4.57]],
+  C: [["Brazil",6.1,3.24],["Morocco",5.5,2.12],["Scotland",3.6,-0.75],["Haiti",1.5,-4.61]],
+  D: [["Turkey",5.1,1.36],["United States",4.1,-0.04],["Paraguay",3.7,-0.58],["Australia",3.6,-0.74]],
+  E: [["Germany",6.3,3.68],["Ecuador",5.7,2.73],["Ivory Coast",3.6,-0.77],["Curacao",1.2,-5.64]],
+  F: [["Netherlands",6.1,3.03],["Japan",5.6,2.25],["Sweden",2.9,-1.99],["Tunisia",2.1,-3.29]],
+  G: [["Belgium",5.7,2.37],["Iran",4.4,0.46],["Egypt",3.9,-0.31],["New Zealand",2.5,-2.52]],
+  H: [["Spain",8.0,8.19],["Uruguay",5.1,1.44],["Saudi Arabia",2.1,-4.58],["Cape Verde",1.9,-5.05]],
+  I: [["France",6.7,4.16],["Norway",4.6,0.79],["Senegal",3.8,-0.47],["Iraq",1.6,-4.49]],
+  J: [["Argentina",7.2,4.95],["Austria",4.0,-0.3],["Algeria",3.4,-1.15],["Jordan",2.1,-3.49]],
+  K: [["Portugal",6.0,2.93],["Colombia",5.4,1.94],["Uzbekistan",2.7,-2.2],["DR Congo",2.4,-2.67]],
+  L: [["England",6.8,4.66],["Croatia",5.6,2.41],["Panama",3.3,-1.35],["Ghana",1.2,-5.71]],
+};
+
+const SCHEDULE = [
+  { no: 1, round: "R32", slotA: "South Korea", slotB: "Canada", meta: "R32-1 · 2A vs 2B" },
+  { no: 2, round: "R32", slotA: "Germany", slotB: "Egypt", meta: "R32-2 · 1E vs 3rd" },
+  { no: 3, round: "R32", slotA: "Netherlands", slotB: "Morocco", meta: "R32-3 · 1F vs 2C" },
+  { no: 4, round: "R32", slotA: "Brazil", slotB: "Japan", meta: "R32-4 · 1C vs 2F" },
+  { no: 5, round: "R32", slotA: "France", slotB: "Czech Republic", meta: "R32-5 · 1I vs 3rd" },
+  { no: 6, round: "R32", slotA: "Ecuador", slotB: "Norway", meta: "R32-6 · 2E vs 2I" },
+  { no: 7, round: "R32", slotA: "Mexico", slotB: "Senegal", meta: "R32-7 · 1A vs 3rd" },
+  { no: 8, round: "R32", slotA: "England", slotB: "Paraguay", meta: "R32-8 · 1L vs 3rd" },
+  { no: 9, round: "R32", slotA: "Turkey", slotB: "Scotland", meta: "R32-9 · 1D vs 3rd" },
+  { no: 10, round: "R32", slotA: "Belgium", slotB: "Ivory Coast", meta: "R32-10 · 1G vs 3rd" },
+  { no: 11, round: "R32", slotA: "Colombia", slotB: "Croatia", meta: "R32-11 · 2K vs 2L" },
+  { no: 12, round: "R32", slotA: "Spain", slotB: "Austria", meta: "R32-12 · 1H vs 2J" },
+  { no: 13, round: "R32", slotA: "Switzerland", slotB: "Algeria", meta: "R32-13 · 1B vs 3rd" },
+  { no: 14, round: "R32", slotA: "Argentina", slotB: "Uruguay", meta: "R32-14 · 1J vs 2H" },
+  { no: 15, round: "R32", slotA: "Portugal", slotB: "Panama", meta: "R32-15 · 1K vs 3rd" },
+  { no: 16, round: "R32", slotA: "United States", slotB: "Iran", meta: "R32-16 · 2D vs 2G" },
+  { no: 17, round: "R16", slotA: "W2", slotB: "W5", meta: "R16 · France/Spain half" },
+  { no: 18, round: "R16", slotA: "W1", slotB: "W3", meta: "R16 · France/Spain half" },
+  { no: 19, round: "R16", slotA: "W4", slotB: "W6", meta: "R16 · England/Argentina half" },
+  { no: 20, round: "R16", slotA: "W7", slotB: "W8", meta: "R16 · England/Argentina half" },
+  { no: 21, round: "R16", slotA: "W11", slotB: "W12", meta: "R16 · France/Spain half" },
+  { no: 22, round: "R16", slotA: "W9", slotB: "W10", meta: "R16 · France/Spain half" },
+  { no: 23, round: "R16", slotA: "W14", slotB: "W16", meta: "R16 · England/Argentina half" },
+  { no: 24, round: "R16", slotA: "W13", slotB: "W15", meta: "R16 · England/Argentina half" },
+  { no: 25, round: "QF", slotA: "W17", slotB: "W18", meta: "QF · France/Spain half" },
+  { no: 26, round: "QF", slotA: "W21", slotB: "W22", meta: "QF · France/Spain half" },
+  { no: 27, round: "QF", slotA: "W19", slotB: "W20", meta: "QF · England/Argentina half" },
+  { no: 28, round: "QF", slotA: "W23", slotB: "W24", meta: "QF · England/Argentina half" },
+  { no: 29, round: "SF", slotA: "W25", slotB: "W26", meta: "SF · Spain vs France path" },
+  { no: 30, round: "SF", slotA: "W27", slotB: "W28", meta: "SF · Argentina path" },
+  { no: 31, round: "THIRD", slotA: "RU29", slotB: "RU30", meta: "Third place" },
+  { no: 32, round: "FINAL", slotA: "W29", slotB: "W30", meta: "Final" },
+];
+
+const MODEL_PICKS_BASE = {
+  "R32-1":"Canada","R32-2":"Germany","R32-3":"Netherlands","R32-4":"Brazil","R32-5":"France","R32-6":"Norway",
+  "R32-7":"Mexico","R32-8":"England","R32-9":"Turkey","R32-10":"Belgium","R32-11":"Colombia","R32-12":"Spain",
+  "R32-13":"Switzerland","R32-14":"Argentina","R32-15":"Portugal","R32-16":"United States",
+  "R16-17":"France","R16-18":"Netherlands","R16-19":"Brazil","R16-20":"England","R16-21":"Spain","R16-22":"Turkey",
+  "R16-23":"Argentina","R16-24":"Portugal","QF-25":"France","QF-26":"Spain","QF-27":"England","QF-28":"Argentina",
+  "SF-29":"Spain","SF-30":"Argentina","THIRD-31":"France","FINAL-32":"Spain",
+};
+
+const MODEL_PROBS = {
+  "R32-1":{a:41.9,b:58.1},"R32-2":{a:78.3,b:21.7},"R32-3":{a:55.4,b:44.6},"R32-4":{a:57.1,b:42.9},
+  "R32-5":{a:88.4,b:11.6},"R32-6":{a:49.7,b:50.3},"R32-7":{a:60.1,b:39.9},"R32-8":{a:78.5,b:21.5},
+  "R32-9":{a:65.8,b:34.2},"R32-10":{a:66.8,b:33.2},"R32-11":{a:51.6,b:48.4},"R32-12":{a:87.1,b:12.9},
+  "R32-13":{a:61.7,b:38.3},"R32-14":{a:77.8,b:22.2},"R32-15":{a:79.9,b:20.1},"R32-16":{a:57.7,b:42.3},
+  "R16-17":{a:33.8,b:66.2},"R16-18":{a:35.5,b:64.5},"R16-19":{a:58.5,b:41.5},"R16-20":{a:36.1,b:63.9},
+  "R16-21":{a:21.4,b:78.6},"R16-22":{a:54.3,b:45.7},"R16-23":{a:82.3,b:17.7},"R16-24":{a:35.8,b:64.2},
+  "QF-25":{a:65.7,b:34.3},"QF-26":{a:81.9,b:18.1},"QF-27":{a:43.0,b:57.0},"QF-28":{a:64.9,b:35.1},
+  "SF-29":{a:39.1,b:60.9},"SF-30":{a:40.8,b:59.2},"FINAL-32":{a:59.1,b:40.9},
+};
+
+const MODEL_TITLE_ODDS = [
+  ["Spain",29.9],["Argentina",16.5],["France",14.1],["England",7.9],["Portugal",4.4],["Brazil",3.4],
+  ["Germany",2.9],["Netherlands",2.9],["Colombia",2.0],["Croatia",1.8],["Mexico",1.7],["Japan",1.7],
+];
+
+const BRACKET_HALVES = {
+  left:  { R32:[2,5,1,3,11,12,9,10], R16:[17,18,21,22], QF:[25,26], SF:[29] },
+  right: { R32:[4,6,7,8,14,16,13,15], R16:[19,20,23,24], QF:[27,28], SF:[30] },
+};
+
+/* ----------------------------- Derived helpers ----------------------------- */
+const byName = Object.fromEntries(TEAMS.map(t => [t.name, t]));
+const flagUrl = (code) => `https://flagcdn.com/44x33/${code}.png`;
+const valueLabel = (n) => n >= 1000 ? `€${(n/1000).toFixed(1)}B` : `€${n}M`;
+const seeded = (text) => { let h = 2166136261; for (let i=0;i<text.length;i++){ h = Math.imul(h ^ text.charCodeAt(i), 16777619);} return ((h>>>0)%10000)/10000; };
+
+function winProb(a, b, mode) {
+  if (!a || !b || !byName[a] || !byName[b]) return 0.5;
+  const ta = byName[a], tb = byName[b];
+  const elo = 1/(1+Math.pow(10,(tb.elo-ta.elo)/420));
+  const market = ta.value/(ta.value+tb.value);
+  const rank = tb.fifa/(ta.fifa+tb.fifa);
+  const ml = 0.68*elo + 0.2*market + 0.12*rank;
+  const p = mode === "ml" ? ml : elo;
+  return Math.max(0.08, Math.min(0.92, p));
+}
+
+function computeStandings() {
+  const standings = {};
+  GROUPS.forEach(g => {
+    standings[g] = MODEL_GROUPS[g].map((row, i) => ({ ...byName[row[0]], xpts: row[1], xgd: row[2], rank: i+1, status: "Eliminated" }));
+  });
+  const thirds = GROUPS.map(g => standings[g][2])
+    .sort((a,b) => b.xpts-a.xpts || b.xgd-a.xgd || a.fifa-b.fifa)
+    .slice(0,8).map(t => t.name);
+  const thirdSet = new Set(thirds);
+  GROUPS.forEach(g => standings[g].forEach(r => {
+    r.status = r.rank <= 2 ? "Qualified" : (thirdSet.has(r.name) ? "Best third" : "Eliminated");
+  }));
+  return standings;
+}
+const STANDINGS = computeStandings();
+
+const officialThirdPlace = (groups) => groups.split("")
+  .map(g => STANDINGS[g] && STANDINGS[g][2])
+  .filter(t => t && t.status === "Best third")
+  .sort((a,b) => b.xpts-a.xpts || b.xgd-a.xgd || a.fifa-b.fifa)[0]?.name;
+
+function resolveSlot(slot, results) {
+  if (byName[slot]) return slot;
+  if (slot.startsWith("W")) return results[+slot.slice(1)]?.winner;
+  if (slot.startsWith("RU")) return results[+slot.slice(2)]?.loser;
+  if (slot.startsWith("1")) return STANDINGS[slot[1]]?.[0]?.name;
+  if (slot.startsWith("2")) return STANDINGS[slot[1]]?.[1]?.name;
+  if (slot.startsWith("3")) return officialThirdPlace(slot.slice(1));
+  return undefined;
+}
+
+function winnerFor(m, mode, picks) {
+  if (!m.a || !m.b) return undefined;
+  if (picks[m.id] && (picks[m.id] === m.a || picks[m.id] === m.b)) return picks[m.id];
+  if (mode === "manual") return undefined;
+  return winProb(m.a, m.b, mode) >= 0.5 ? m.a : m.b;
+}
+
+function bracketFrom(mode, picks) {
+  const results = {};
+  const rounds = { R32:[], R16:[], QF:[], SF:[], THIRD:[], FINAL:[] };
+  SCHEDULE.forEach(fx => {
+    const m = { id: `${fx.round}-${fx.no}`, no: fx.no, round: fx.round, slotA: fx.slotA, slotB: fx.slotB,
+                a: resolveSlot(fx.slotA, results), b: resolveSlot(fx.slotB, results), meta: fx.meta };
+    const w = winnerFor(m, mode, picks);
+    results[fx.no] = { winner: w, loser: (m.a && m.b && w) ? (w === m.a ? m.b : m.a) : undefined };
+    rounds[fx.round].push(m);
+  });
+  return rounds;
+}
+
+const MODEL_MATCH_TEAMS = {};
+Object.values(bracketFrom("manual", MODEL_PICKS_BASE)).forEach(list => list.forEach(m => { MODEL_MATCH_TEAMS[m.id] = { a: m.a, b: m.b }; }));
+
+const roundIndex = (id) => ["R32","R16","QF","SF","THIRD","FINAL"].findIndex(r => id.startsWith(r));
+
+function simulateTournament(mode, salt) {
+  const picks = {};
+  ["R32","R16","QF","SF","THIRD","FINAL"].forEach(round => {
+    const bracket = bracketFrom("manual", picks);
+    bracket[round].forEach(m => {
+      if (m.a && m.b) {
+        const p = winProb(m.a, m.b, mode === "manual" ? "probability" : mode);
+        picks[m.id] = seeded(`${salt}${m.id}${m.a}${m.b}`) <= p ? m.a : m.b;
+      }
+    });
+  });
+  return picks;
+}
+
+/* ----------------------------- State ----------------------------- */
+const state = {
+  mode: "ml",
+  picks: { ...MODEL_PICKS_BASE },
+  path: ["Spain"],
+  mcCount: 1000,
+};
+
+/* ----------------------------- Rendering ----------------------------- */
+const esc = (s) => String(s).replace(/"/g, "&quot;");
+function teamInline(name, size) {
+  if (!name || !byName[name]) return `<span class="tl"><span class="nm" style="color:var(--muted2)">TBD</span></span>`;
+  const t = byName[name];
+  return `<span class="tl"><img class="flag" src="${flagUrl(t.flag)}" alt="${esc(t.name)}" loading="lazy"/><span class="nm">${t.name}</span></span>`;
+}
+
+function renderModes() {
+  const labels = { manual: "Mode A · Manual", probability: "Mode B · Probability", ml: "Mode C · ML model" };
+  document.getElementById("modes").innerHTML = ["manual","probability","ml"].map(m =>
+    `<div class="pill ${m==="ml"?"info":""} ${state.mode===m?"active":""}" data-mode="${m}">${labels[m]}</div>`
+  ).join("");
+}
+
+function renderKpis(champion) {
+  const champCode = champion ? byName[champion].code : "TBD";
+  const odds = MODEL_TITLE_ODDS.find(o => o[0] === champion);
+  document.getElementById("kpis").innerHTML = `
+    <div class="kpi"><div class="v">48</div><div class="l">Teams</div></div>
+    <div class="kpi"><div class="v">12</div><div class="l">Groups A–L</div></div>
+    <div class="kpi"><div class="v">60k</div><div class="l">Model simulations</div></div>
+    <div class="kpi green"><div class="v">32</div><div class="l">Knockout qualifiers</div></div>
+    <div class="kpi gold"><div class="v">${champCode}</div><div class="l">Projected champion${odds?` · ${odds[1]}%`:""}</div></div>`;
+}
+
+function renderControls() {
+  const mcs = [1000,10000,100000];
+  document.getElementById("controls").innerHTML = `
+    <button class="btn primary" data-action="sim">Run Tournament Simulation</button>
+    <button class="btn" data-action="reset">Reset to Model Bracket</button>
+    ${mcs.map(c => `<button class="btn ghost ${state.mcCount===c?"active-mc":""}" data-mc="${c}">${c.toLocaleString()} simulations</button>`).join("")}
+    <span class="spacer"></span>
+    <span class="ctrl-note">Mode C is seeded from the model output (<code>bracket_full.json</code>). Switch to Mode A to pick winners yourself.</span>`;
+}
+
+function matchHtml(m, mode, picks, path) {
+  if (!m) return "";
+  const winner = winnerFor(m, mode, picks);
+  const ref = MODEL_MATCH_TEAMS[m.id];
+  const mp = MODEL_PROBS[m.id];
+  const isModel = ref && ref.a === m.a && ref.b === m.b;
+  const pa = (mp && isModel) ? mp.a/100 : winProb(m.a, m.b, mode);
+  const showPct = mode !== "manual";
+  const hl = winner && path.includes(winner);
+  const head = /^(W|RU)\d/.test(m.slotA)
+    ? `M${m.no} · ${m.slotA} vs ${m.slotB}`
+    : `Match ${m.no}`;
+  const rowHtml = (name, side) => {
+    const active = name && winner === name;
+    const p = side === "a" ? pa : 1 - pa;
+    const disabled = (!name || !m.a || !m.b) ? "disabled" : "";
+    const pct = (name && showPct) ? `<span class="pct">${Math.round(p*100)}%</span>` : "";
+    return `<button class="team-row ${active?"win":""}" ${disabled} data-pick="${m.id}" data-team="${name?esc(name):""}">${teamInline(name)}${pct}</button>`;
+  };
+  return `<div class="match ${hl?"hl":""}">
+    <div class="mhead"><span>${head}</span>${winner?`<span class="code-badge">${byName[winner].code}</span>`:""}</div>
+    ${rowHtml(m.a,"a")}${rowHtml(m.b,"b")}
+    <div class="mmeta">${m.meta}</div>
+  </div>`;
+}
+
+function renderBracket() {
+  const { mode, picks, path } = state;
+  const bracket = bracketFrom(mode, picks);
+  const byNo = {};
+  Object.values(bracket).forEach(list => list.forEach(m => byNo[m.no] = m));
+  const champion = winnerFor(bracket.FINAL[0], mode, picks);
+
+  const col = (side, round) => `
+    <div class="col">
+      <div class="col-title">${ROUND_LABELS[round]}</div>
+      ${BRACKET_HALVES[side][round].map(no => matchHtml(byNo[no], mode, picks, path)).join("")}
+    </div>`;
+
+  const leftRounds = ["R32","R16","QF","SF"];
+  const rightRounds = ["SF","QF","R16","R32"];
+
+  const center = `
+    <div class="center-col">
+      <div class="col-title">Final</div>
+      <svg width="150" height="80" viewBox="0 0 150 80" style="opacity:.6">
+        <path d="M5 8 C50 8 45 40 73 40 C101 40 98 72 145 72" fill="none" stroke="var(--stroke2)" stroke-width="1.5"/>
+        <path d="M5 72 C50 72 45 40 73 40 C101 40 98 8 145 8" fill="none" stroke="var(--stroke2)" stroke-width="1.5"/>
+        <circle cx="75" cy="40" r="4" fill="var(--gold)"/>
+      </svg>
+      ${matchHtml(bracket.FINAL[0], mode, picks, path)}
+      ${champion ? `<div class="champ-box"><div class="lbl">★ Champion</div><div class="nm"><img class="flag" src="${flagUrl(byName[champion].flag)}" alt=""/> ${champion}</div></div>` : ""}
+      <div class="col-title" style="margin-top:6px">Third Place</div>
+      ${matchHtml(bracket.THIRD[0], mode, picks, path)}
+    </div>`;
+
+  document.getElementById("bracket").innerHTML =
+    leftRounds.map(r => col("left", r)).join("") + center + rightRounds.map(r => col("right", r)).join("");
+
+  renderKpis(champion);
+}
+
+function renderBars() {
+  const max = MODEL_TITLE_ODDS[0][1];
+  document.getElementById("mcCount").textContent = state.mcCount.toLocaleString();
+  document.getElementById("bars").innerHTML = MODEL_TITLE_ODDS.slice(0,10).map(([team, prob]) => {
+    const t = byName[team];
+    const titles = Math.round(prob/100 * state.mcCount);
+    return `<div class="bar-row" title="${titles.toLocaleString()} titles in ${state.mcCount.toLocaleString()} sims">
+      <div class="nmcell"><img class="flag" src="${flagUrl(t.flag)}" alt=""/><span class="nm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${t.code}</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${(prob/max*100).toFixed(1)}%"></div></div>
+      <div class="val">${prob}%</div>
+    </div>`;
+  }).join("");
+}
+
+function renderGroups() {
+  document.getElementById("groups").innerHTML = GROUPS.map(g => {
+    const rows = STANDINGS[g];
+    const advance = rows.filter(r => r.status !== "Eliminated").length;
+    const tr = rows.map(r => {
+      const cls = r.status === "Qualified" ? "qual" : r.status === "Best third" ? "third" : "";
+      const sc = r.status === "Qualified" ? "q" : r.status === "Best third" ? "t" : "e";
+      const gd = r.xgd > 0 ? `+${r.xgd.toFixed(2)}` : r.xgd.toFixed(2);
+      const stxt = r.status === "Qualified" ? "Qualified" : r.status === "Best third" ? "Best 3rd" : "Out";
+      return `<tr class="${cls}">
+        <td><div class="tcell"><span style="color:var(--muted2)">${r.rank}.</span><img class="flag" src="${flagUrl(r.flag)}" alt=""/><span>${r.name}</span></div></td>
+        <td class="num">${r.xpts.toFixed(1)}</td>
+        <td class="num">${gd}</td>
+        <td><span class="status ${sc}">${stxt}</span></td>
+      </tr>`;
+    }).join("");
+    return `<div class="card">
+      <div class="ch">Group ${g} <span class="tag adv">${advance} advance</span></div>
+      <div class="cb" style="padding:6px 14px 10px">
+        <table><thead><tr><th>Team</th><th class="num">xPts</th><th class="num">xGD</th><th>Status</th></tr></thead><tbody>${tr}</tbody></table>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function renderTeamCards() {
+  const top = TEAMS.slice().sort((a,b) => b.elo - a.elo).slice(0,8);
+  document.getElementById("teamcards").innerHTML = top.map(t => {
+    const st = STANDINGS[t.group].find(r => r.name === t.name);
+    return `<div class="team-card">
+      <div class="tname"><span><img class="flag" src="${flagUrl(t.flag)}" alt=""/> ${t.name}</span><span class="chip">${t.group}${st.rank}</span></div>
+      <div class="meta">FIFA #${t.fifa} · Elo ${t.elo}</div>
+      <div class="meta">Squad value: ${valueLabel(t.value)}</div>
+      <div class="meta">Qualification: ${st.status}</div>
+    </div>`;
+  }).join("");
+}
+
+/* ----------------------------- Actions ----------------------------- */
+function pick(id, team) {
+  if (!team) return;
+  const idx = roundIndex(id);
+  const next = {};
+  Object.entries(state.picks).forEach(([k, v]) => { if (roundIndex(k) <= idx) next[k] = v; });
+  next[id] = team;
+  state.picks = next;
+  state.path = [];
+  renderBracket();
+}
+function runSim() {
+  const next = state.mode === "ml" ? { ...MODEL_PICKS_BASE } : simulateTournament(state.mode, `sim-${Date.now()}`);
+  state.picks = next;
+  state.path = next["FINAL-32"] ? [next["FINAL-32"]] : [];
+  renderBracket();
+}
+function reset() {
+  state.picks = { ...MODEL_PICKS_BASE };
+  state.path = ["Spain"];
+  renderBracket();
+}
+
+/* ----------------------------- Events ----------------------------- */
+document.getElementById("modes").addEventListener("click", (e) => {
+  const el = e.target.closest("[data-mode]"); if (!el) return;
+  state.mode = el.dataset.mode;
+  renderModes(); renderBracket();
+});
+document.getElementById("controls").addEventListener("click", (e) => {
+  const mc = e.target.closest("[data-mc]");
+  if (mc) { state.mcCount = +mc.dataset.mc; renderControls(); renderBars(); return; }
+  const act = e.target.closest("[data-action]"); if (!act) return;
+  if (act.dataset.action === "sim") runSim();
+  if (act.dataset.action === "reset") reset();
+});
+document.getElementById("bracket").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-pick]"); if (!btn || btn.disabled) return;
+  pick(btn.dataset.pick, btn.dataset.team);
+});
+
+/* ----------------------------- Init ----------------------------- */
+renderModes();
+renderControls();
+renderBracket();
+renderBars();
+renderGroups();
+renderTeamCards();
+</script>
+</body>
+</html>

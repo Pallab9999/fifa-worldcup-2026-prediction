@@ -43,6 +43,9 @@ data/**/*.csv
 # Raw scrape artifacts
 *.html
 *_files/
+# keep the published web visualizer
+!docs/
+!docs/*.html
 
 # ---------------------------------------------------------------------------
 # IDE / editor / OS
